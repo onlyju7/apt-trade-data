@@ -1,0 +1,50 @@
+name: 시세 갱신과 배포
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 21 * * *'
+    - cron: '23 5 * * *'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      MOLIT_API_KEY: ${{ secrets.MOLIT_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 전국 실거래 수집·집계
+        if: env.MOLIT_API_KEY != ''
+        run: python scripts/fetch.py
+      - name: 배포 파일 준비
+        run: mkdir _site && cp -r index.html data geo _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: 실행 기록
+        if: github.event_name == 'schedule'
+        run: |
+          date -u +%FT%TZ > last-run.txt
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add last-run.txt
+          git commit -m "갱신 기록"
+          git pull --rebase
+          git push
