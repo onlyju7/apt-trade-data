@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전국 부동산 위계 지도</title>
+<meta name="claude:search" content="전국 아파트 실거래가를 기준으로 시도, 시군구, 읍면동, 단지의 가격 위계를 붉은색 농도 10단계로 보여 주는 인터랙티브 지도. 지역에 커서를 대면 순위, 평균 매매가, 대표 단지가 나오고, 누르면 하위 지역으로 내려간다. 단계구분도, 코로플레스, 시세 지도, choropleth price map of South Korea.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{--ink:#1d1416;--sub:#6a5a5c;--line:#e6dcda;--red:#8f0a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);color-scheme:light;font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #1d1416;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1360px;margin:auto;padding:20px max(16px,2.5vw)}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:6px 24px}
+h1{font-size:clamp(28px,3.4vw,40px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:0;color:var(--sub);font-size:14px}
+</style></head><body><div class="wrap">
+<header><h1>전국 부동산 위계 지도</h1><p id="basis">국토교통부 아파트 매매 실거래가</p></header>
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;margin:16px 0 12px;align-items:center}
+.seg{display:flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:0 13px;min-height:44px;font-size:14px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;font-weight:600}
+.find{position:relative;flex:1 1 220px}
+.find input{width:100%;height:44px;border:1px solid var(--ink);border-radius:6px;padding:0 12px;font-size:16px;background:#fff}
+#hits{position:absolute;z-index:9;left:0;right:0;top:48px;background:#fff;border:1px solid var(--ink);border-radius:6px;max-height:320px;overflow:auto}
+#hits button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 12px;min-height:44px;font-size:14px;cursor:pointer}
+#hits button:hover,#hits button:focus{background:#fbeeea}#hits:empty{display:none}
+.main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:22px;align-items:start}
+.map{position:relative;background:#f6f3f2;border-radius:10px;overflow:hidden}
+#svg{display:block;width:100%;height:clamp(400px,74vh,760px);touch-action:manipulation}
+#svg path{stroke:#fff;vector-effect:non-scaling-stroke;stroke-width:1;cursor:pointer;transition:opacity .15s}
+#svg .edge{fill:none;stroke:#1d1416;stroke-width:1.2;pointer-events:none;opacity:.55}
+#svg .hot{fill:none;stroke:#1d1416;stroke-width:3.2;pointer-events:none}
+#svg .dim{opacity:.13}
+#svg text{pointer-events:none;text-anchor:middle;font-weight:600}
+#back{position:absolute;left:12px;top:12px;min-height:44px;padding:0 14px;background:#fff;border:1px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600;cursor:pointer}
+.leg{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));margin-top:10px}
+.leg button{border:0;min-height:52px;padding:6px 2px;font-size:13px;line-height:1.3;cursor:pointer}
+.leg b{display:block}
+.leg button:hover{box-shadow:inset 0 0 0 3px #1d1416}
+.seg button:disabled{color:#a89c9d;cursor:default}#fresh{display:block;width:100%;min-height:44px;border:0;background:var(--red);color:#fff;font-weight:600;cursor:pointer}#fresh[hidden]{display:none}
+.note{font-size:13px;color:var(--sub);margin:8px 0 0}
+#tip{position:fixed;z-index:20;pointer-events:none;background:#fff;border:1px solid var(--ink);border-radius:8px;padding:12px 14px;width:270px;font-size:14px;box-shadow:0 8px 24px #0003}
+#tip[hidden]{display:none}#tip strong{font-size:17px}
+#tip dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 0}#tip dt{color:var(--sub)}#tip dd{margin:0;text-align:right;font-weight:600}
+.lv{display:inline-block;border-radius:4px;padding:1px 7px;font-size:13px;font-weight:700;margin-left:6px;border:1px solid #0002}
+aside h2{font-size:22px;margin:0;line-height:1.25}
+#sum{margin:4px 0 12px;color:var(--sub);font-size:14px}
+#list{max-height:min(74vh,760px);overflow:auto;margin:0;padding:0;border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 8px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:8px 4px;min-height:44px;cursor:pointer;font-size:14px}
+.row:hover,.row.on{background:#fbeeea}.row b{font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:2px;margin-top:4px;box-shadow:inset 0 0 0 1px #0002}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px;padding-top:8px}
+.tile{border:0;border-radius:5px;padding:9px 10px;text-align:left;min-height:76px;font-size:13px;line-height:1.35;cursor:pointer;box-shadow:inset 0 0 0 1px #0001}
+.tile b{display:block;font-size:16px}.tile:hover,.tile.on{box-shadow:inset 0 0 0 3px #1d1416}
+.how{border-top:1px solid var(--ink);margin-top:26px;padding-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 32px;font-size:14px}
+.how h2{font-size:17px;margin:0 0 4px}.how p{margin:0 0 10px;color:#43373a}
+@media(max-width:640px){.main{grid-template-columns:minmax(0,1fr)}.leg{grid-template-columns:repeat(5,minmax(0,1fr))}#list{max-height:none}.seg{flex:1 1 auto}.seg button{flex:1;padding:0 8px}}
+</style>
+<button id="fresh" hidden>새 시세가 반영됐습니다. 눌러서 최신 지도로 바꾸기</button>
+<div class="ctl" id="ctl"></div>
+<div class="main"><div>
+<div class="map"><svg id="svg" viewBox="0 0 800 700" role="group" aria-label="전국 위계 지도"><text x="400" y="340" font-size="16">지도를 불러오는 중입니다</text></svg><button id="back" hidden>← 전국</button></div>
+<div class="leg" id="leg"></div>
+<p class="note" id="unit"></p>
+</div><aside><h2 id="ttl"></h2><p id="sum"></p><div id="list"></div></aside></div>
+<section class="how">
+<div><h2>산정 기준</h2><p>4층 이상 중개거래의 평균입니다. 계약 해제, 직거래, 토지임대부, 같은 날 같은 단지 5건 이상 일괄매각은 제외했습니다. 전용 84㎡는 83~86㎡ 미만, 59㎡는 58~61㎡ 미만 거래입니다.</p></div>
+<div><h2>평당가</h2><p>실거래 신고에는 공급면적이 없어 전용률 75%를 일괄 적용해 환산했습니다(전용 84㎡ ≒ 공급 34평). 단지별 실제 전용률에 따라 차이가 있습니다.</p></div>
+<div><h2>대표 단지</h2><p>해당 지역에서 평균 평당가가 가장 높은 단지이며, 3건 이상 거래된 단지를 우선합니다. 세대수는 K-apt와 지번이 일치한 서울 단지만 표시합니다.</p></div>
+<div><h2>지역 단위</h2><p>서울은 법정동, 그 외 지역은 행정동·읍·면입니다. 경계는 2026년 10월 행정구역 기준이며, 울릉군은 본토 가까이 옮겨 그렸습니다.</p></div>
+<div><h2>유의 사항</h2><p>거래된 물건의 평균이라 재건축 기대가 반영된 구축과 신축이 섞여 있습니다. 계약 후 30일까지 신고할 수 있어 최근 1개월은 덜 집계됩니다.</p></div>
+<div><h2>출처</h2><p>국토교통부 아파트 매매 실거래가 자료. 경계: 통계청 SGIS, <a href="https://github.com/vuski/admdongkor">vuski/admdongkor</a>(CC BY 4.0, 단순화), 서울 법정동은 <a href="https://github.com/southkorea/seoul-maps">southkorea/seoul-maps</a>.</p></div>
+</section></div><div id="tip" hidden></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),N=n=>Math.round(n).toLocaleString('ko-KR');
+// 등급 하한(만원/3.3㎡, 공급 환산): 전국·모든 단계 공통
+const CUT=[8500,7000,5500,4500,3500,2800,2200,1600,1100,0],COL=['#5c000f','#850716','#ab1a20','#cb3330','#e0524a','#ea7567','#f29787','#f7b6a7','#fbd3c8','#fdece6'],RATIO=.75,DARK=5;
+const mem={},get=f=>mem[f]||(mem[f]=window.__D?Promise.resolve(window.__D[f]):fetch(f).then(r=>{if(!r.ok)throw Error(f);return r.json()}).catch(e=>{delete mem[f];throw e}));
+const S={size:0,per:0,age:0,rel:0,n:1,s:0,sido:null,gu:null,dong:null,cx:null},svg=$('svg');
+let NA,GE,SD={},A={},GN={},LV={},cur=[],curA=null;
+const lv=p=>CUT.findIndex(c=>p>=c),fg=i=>i<DARK?'#fff':'#1d1416',eok=v=>(v/1e4).toFixed(v<1e5?2:1)+'억',P=(p,s)=>p/s*3.3058*RATIO;
+const mk=(n,p,s)=>{const pp=P(p,s);return{n,avg:p/n,pp,l:lv(pp)}};
+function ctl(){
+ const u=S.gu?['시군구','읍면동']:S.sido?['시군구','읍면동']:['시도','시군구'],k=S.sido?'s':'n',v=S.gu?1:S[k];
+ const g=(k,v,o,dis)=>`<div class="seg">${o.map((t,i)=>`<button data-k="${k}" data-v="${i}" aria-pressed="${v==i}"${dis?' disabled':''}>${t}</button>`).join('')}</div>`;
+ $('seg').innerHTML=g(k,v,u,S.gu)+g('size',S.size,['전용 84㎡','59㎡','전체 면적'])+g('per',S.per,['최근 1년','6개월'])+g('age',S.age,['전체 연식','준공 10년 이내'])+g('rel',S.rel,['전국 공통 색','화면 내 상대 색']);
+}
+$('ctl').innerHTML='<div id="seg" style="display:contents"></div><div class="find"><input id="q" type="search" placeholder="지역·단지 검색 (예: 봉선동, 헬리오시티)" aria-label="지역·단지 검색" autocomplete="off"><div id="hits"></div></div>';
+const rank=(ks,f)=>ks.filter(k=>A[k]&&A[k].n>=3).sort((x,y)=>A[y].pp-A[x].pp).forEach((k,i,l)=>{A[k][f]=i+1;A[k][f+'N']=l.length});
+function calc(){
+ A={};const ix=(S.size*2+S.per)*2+S.age;
+ for(const o of[NA.sido,NA.sgg])for(const k in o){const t=o[k][ix];if(t[0]){const a=A[k]=mk(t[0],t[1],t[2]),c=t[3];a.top={...mk(c[4],c[5],c[6]),name:c[0],year:c[1],hh:c[2],at:c[3]}}}
+ rank(GE.sido.map(d=>d[0]),'r');rank(GE.sgg.map(d=>d[0]),'r');for(const s of GE.sido)rank(GE.sgg.map(d=>d[0]).filter(k=>k.startsWith(s[0])),'q');
+ if(S.sido&&SD[S.sido]){const D=SD[S.sido],t={};
+  for(const o of D.cx){const s=o[5+S.size*2+S.per];if(!s||S.age&&o[2]<NA.newYear)continue;const a=t[o[0]]||(t[o[0]]={n:0,p:0,s:0,c:[]});a.n+=s[0];a.p+=s[1];a.s+=s[2];a.c.push({...mk(...s),name:o[1],year:o[2],hh:o[3],at:o[4],o})}
+  for(const k in t){const a=A[k]=Object.assign(mk(t[k].n,t[k].p,t[k].s),{c:t[k].c.sort((x,y)=>y.pp-x.pp)}),c=a.c.find(c=>c.n>=3);a.top=c&&c.pp>=a.pp?c:a.c[0]}
+  const ks=D.dong.map(d=>d[0]);rank(ks,'r');for(const g of D.sgg)rank(ks.filter(k=>k.startsWith(g[0])),'q')}
+}
+const shown=()=>{if(!S.sido)return S.n?GE.sgg:GE.sido;const D=SD[S.sido];return S.gu?D.dong.filter(d=>d[0].startsWith(S.gu)):S.s?D.dong:D.sgg};
+function levels(){ // 화면 내 상대 색: 보이는 지역(또는 단지)을 순위 10등분
+ LV={};const ks=shown().map(d=>d[0]).filter(k=>A[k]&&A[k].n>=3).sort((x,y)=>A[y].pp-A[x].pp);ks.forEach((k,i)=>LV[k]=ks.length<2?0:Math.round(i/(ks.length-1)*9))}
+const L=k=>S.rel&&LV[k]!=null?LV[k]:A[k].l;
+const fill=k=>{const a=A[k];return !a?'#d9d5d4':a.n<3?`url(#h${a.l})`:COL[L(k)]};
+const badge=a=>a?`<span class="lv" style="background:${COL[a.l]};color:${fg(a.l)}">Lv.${a.l+1}</span>`:'';
+const nm=k=>k.length==2?GN[k]:k.length==5?k=='36110'?'세종시':`${GN[k.slice(0,2)]} ${GN[k]}`:`${GN[k.slice(0,5)]} ${GN[k]}`;
+let view=[0,0,800,700];
+function draw(){
+ levels();const it=shown(),D=SD[S.sido],w=svg.clientWidth||700,h=svg.clientHeight||600;
+ const defs='<defs>'+COL.map((c,i)=>`<pattern id="h${i}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${c}"/><rect width="1.3" height="6" fill="#a08f8f"/></pattern>`).join('')+'</defs>';
+ const pa=(d,f)=>`<path d="${d[2]}" data-k="${d[0]}" fill="${f}"/>`;
+ const ctx=(S.sido?GE.sido.filter(d=>d[0]!=S.sido).map(d=>pa(d,'#ece7e5')).join(''):'')+(S.gu?D.sgg.filter(d=>d[0]!=S.gu).map(d=>pa(d,'#e3dcda')).join(''):'');
+ const ed=!S.sido&&S.n?GE.sido:S.sido&&!S.gu&&S.s?D.sgg:[];
+ svg.innerHTML=defs+ctx+'<g id="on">'+it.map(d=>`<path d="${d[2]}" data-k="${d[0]}" data-l="${A[d[0]]?L(d[0]):''}" fill="${fill(d[0])}"/>`).join('')+'</g>'+ed.map(d=>`<path class="edge" d="${d[2]}"/>`).join('')+'<path class="hot" id="hot" d=""/><g id="lab"></g>';
+ let b=[7600,0,36600,61200];
+ if(S.sido){const e=$('on').getBBox();b=[e.x,e.y,e.width,e.height]}
+ const m=Math.max(b[2]/w,b[3]/h)*(S.sido?1.1:1.02),vw=w*m,vh=h*m;view=[b[0]+b[2]/2-vw/2,b[1]+b[3]/2-vh/2,vw,vh];
+ svg.setAttribute('viewBox',view.join(' '));
+ svg.querySelectorAll('pattern').forEach(p=>p.setAttribute('patternTransform',`rotate(45) scale(${m})`));
+ labels(it,m);if(S.dong)hot(S.dong);
+}
+function labels(it,px){
+ const small=svg.clientWidth<560,F=(small?11:13)*px,halo=`stroke="#fff" stroke-width="${3*px}" paint-order="stroke"`,used=[];
+ const t=(d,s,c,h,two)=>`<text x="${d[3]}" y="${d[4]}" font-size="${F}" fill="${c}" ${h?halo:''}>${esc(s)}${two?`<tspan x="${d[3]}" dy="1.2em" font-weight="400">${two}</tspan>`:''}</text>`;
+ const free=(d,s,l)=>{const w=s.length*F*.95/2,b=[d[3]-w,d[4]-F,d[3]+w,d[4]+F*(l?1.4:.3)];if(used.some(u=>b[0]<u[2]&&b[2]>u[0]&&b[1]<u[3]&&b[3]>u[1]))return 0;used.push(b);return 1};
+ const over=!S.sido&&S.n?GE.sido:S.sido&&!S.gu&&S.s?SD[S.sido].sgg:null;
+ if(over){$('lab').innerHTML=over.map(d=>[d,d[1].replace(/^(..+)시 (.+)$/,'$2')]).filter(([d,s])=>free(d,s)).map(([d,s])=>t(d,s,'#1d1416',1)).join('');return}
+ const bb={};$('on').querySelectorAll('path').forEach(p=>bb[p.dataset.k]=p.getBBox());
+ $('lab').innerHTML=it.slice().sort((a,b)=>bb[b[0]].width*bb[b[0]].height-bb[a[0]].width*bb[a[0]].height).map(d=>{const a=A[d[0]],q=bb[d[0]],s=S.sido?d[1].replace(/^(..+)시 (.+)$/,'$2'):d[1];if(S.sido&&(q.width<s.length*F||q.height<F*1.8))return'';
+  const thin=!a||a.n<3,two=a&&q.height>F*3.4&&q.width>F*3.4;if(!free(d,s,two))return'';const big=q.width>s.length*F*1.5&&q.height>F*(two?4:2);return t(d,s,thin||!big?'#1d1416':fg(L(d[0])),thin||!big,two?N(a.pp):'')}).join('');
+}
+const geo=k=>k.length==2?GE.sido.find(d=>d[0]==k):S.sido&&k.startsWith(S.sido)?SD[S.sido][k.length==5?'sgg':'dong'].find(d=>d[0]==k):GE.sgg.find(d=>d[0]==k);
+function hot(k){const d=k&&geo(k);$('hot')&&$('hot').setAttribute('d',d?d[2]:'')}
+const info=c=>`${c.year?c.year+'년 준공':'준공연도 미상'}${c.hh?' · '+N(c.hh)+'세대':''}`;
+function areaTip(k){const a=A[k],z=k.length;if(!a)return`<strong>${esc(nm(k))}</strong><p style="margin:6px 0 0">선택 조건의 거래가 없습니다</p>`;const t=a.top,g=GN[k.slice(0,2)];
+ const r=z==2?[['시도 순위','r','개 시도']]:z==5?[['전국 순위','r','개 시군구'],[g+' 내 순위','q','개']]:[[g+' 내 순위','r','개 동·읍·면'],['시군구 내 순위','q','개']];
+ return`<strong>${esc(nm(k))}</strong>${badge(a)}<dl>${r.map(([l,f,u])=>`<dt>${esc(l)}</dt><dd>${a[f]?`${a[f+'N']}${u} 중 ${a[f]}위`:'표본 부족'}</dd>`).join('')}<dt>평균 평당가</dt><dd>${N(a.pp)}만원</dd><dt>평균 매매가</dt><dd>${eok(a.avg)}</dd><dt>거래</dt><dd>${N(a.n)}건</dd></dl><p style="margin:8px 0 0;border-top:1px solid var(--line);padding-top:8px">대표 단지 <b>${esc(t.name)}</b>${z<6?`<br>${esc(t.at)}`:''}<br>${info(t)}<br>${eok(t.avg)} · 평당 ${N(t.pp)}만원 (${t.n}건)</p>`}
+const cxTip=c=>`<strong>${esc(c.name)}</strong>${badge(c)}<dl><dt>위치</dt><dd>${esc(GN[c.o[0].slice(0,5)])} ${esc(c.at)}</dd><dt>평균 평당가</dt><dd>${N(c.pp)}만원</dd><dt>평균 매매가</dt><dd>${eok(c.avg)}</dd><dt>지역 평균 대비</dt><dd>${Math.round(c.pp/curA.pp*100)}%</dd><dt>거래</dt><dd>${c.n}건</dd></dl><p style="margin:8px 0 0">${info(c)}</p>`;
+function tip(h,e){const t=$('tip');if(!h){t.hidden=true;return}t.innerHTML=h;t.hidden=false;const w=t.offsetWidth,g=t.offsetHeight;let x=e.clientX+18,y=e.clientY+18;if(x+w>innerWidth-8)x=Math.max(8,e.clientX-w-18);if(y+g>innerHeight-8)y=Math.max(8,innerHeight-g-8);t.style.left=x+'px';t.style.top=y+'px'}
+function panel(){
+ const B=$('list'),none='선택 조건의 거래가 없습니다. 면적이나 연식 조건을 바꿔 보십시오.';
+ if(S.dong){const a=curA=A[S.dong];cur=a?a.c:[];$('ttl').innerHTML=esc(nm(S.dong))+badge(a);
+  $('sum').textContent=a?`평당 ${N(a.pp)}만원 · 평균 ${eok(a.avg)} · ${a.r?`${GN[S.sido]} ${a.r}위 · `:''}단지 ${cur.length}개`:none;
+  B.innerHTML='<div class="tiles">'+cur.map((c,i)=>{const l=S.rel?(cur.length<2?0:Math.round(i/(cur.length-1)*9)):c.l;return`<button class="tile${S.cx==c.o?' on':''}" data-c="${i}" style="background:${COL[l]};color:${fg(l)}">${esc(c.name)}<b>${N(c.pp)}</b>${eok(c.avg)} · ${c.n}건</button>`}).join('')+'</div>';
+  const on=B.querySelector('.on');B.scrollTop=on?on.offsetTop-B.offsetTop-40:0;return}
+ const ks=shown().map(d=>d[0]).filter(k=>A[k]).sort((x,y)=>(A[y].n>=3)-(A[x].n>=3)||A[y].pp-A[x].pp),ok=ks.filter(k=>A[k].n>=3),mx=Math.max(1,...ks.map(k=>A[k].pp));
+ const p=S.gu||S.sido,a=p&&A[p];
+ if(p){$('ttl').innerHTML=esc(nm(p))+badge(a);$('sum').textContent=a?`평당 ${N(a.pp)}만원 · 평균 ${eok(a.avg)}${a.r?` · ${S.gu?'전국 시군구':'시도'} ${a.r}위`:''} · 지역을 누르면 내려갑니다`:none}
+ else{$('ttl').textContent=S.n?`전국 시군구 순위 (${ok.length}개)`:'시도 순위';$('sum').textContent=ok.length>1?`1위 ${nm(ok[0])}는 최하위 ${nm(ok[ok.length-1])}의 ${(A[ok[0]].pp/A[ok[ok.length-1]].pp).toFixed(1)}배입니다`:''}
+ let i=0;B.innerHTML=ks.map(k=>`<button class="row" data-k="${k}"><b>${A[k].n>=3?++i:'–'}</b><span>${esc(S.gu||!S.sido&&!S.n?GN[k]:!S.sido||S.s?nm(k):GN[k])}<div class="bar" style="width:${A[k].pp/mx*100}%;background:${COL[L(k)]}"></div></span><b>${N(A[k].pp)}</b></button>`).join('');B.scrollTop=0;
+}
+function leg(){$('leg').innerHTML=COL.map((c,i)=>`<button data-l="${i}" style="background:${c};color:${fg(i)}">${S.rel?`<b>${i?i==9?'하위':i+1:'상위'}</b>`:`<b>Lv.${i+1}</b>${i==9?'~'+N(CUT[8]):N(CUT[i])+'~'}`}</button>`).join('');
+ $('unit').textContent=(S.rel?'화면에 보이는 지역끼리 순위를 10등분한 색입니다. 지방의 지역 내 위계를 볼 때 적합합니다.':'단위: 공급 환산 평당가(만원/3.3㎡). 전국 어느 화면에서든 같은 색은 같은 가격대입니다.')+' 등급에 커서를 대면 해당 지역만 남습니다. 빗금은 거래 3건 미만(순위 제외), 회색은 거래 없음입니다.'}
+async function sync(all=1){
+ if(S.sido&&!SD[S.sido]){const s=S.sido;$('sum').textContent='지역 자료를 불러오는 중입니다';try{const[g,c]=await Promise.all([get(`geo/${s}.json`),get(`data/${s}.json`)]);SD[s]={...g,cx:c};g.sgg.concat(g.dong).forEach(d=>GN[d[0]]=d[1])}catch{$('sum').textContent='지역 자료를 불러오지 못했습니다. 다시 눌러 주십시오.';S.sido=S.gu=S.dong=null;return sync2()}
+  if(S.sido!=s)return}
+ sync2();
+}
+function sync2(){ctl();$('back').hidden=!S.sido;$('back').textContent='← '+(S.dong?GN[S.gu]:S.gu&&S.gu.slice(0,2)!='36'?GN[S.sido]:'전국');tip();calc();leg();draw();panel()}
+function pick(k){S.cx=null;S.dong=S.gu=null;S.sido=k.slice(0,2);if(k.length>=5)S.gu=k.slice(0,5);if(k.length>5)S.dong=k;if(S.sido=='36')S.gu='36110';return sync()}
+Promise.all([get('data/nation.json'),get('geo/nation.json')]).then(([n,g])=>{
+ NA=n;GE=g;g.sido.concat(g.sgg).forEach(d=>GN[d[0]]=d[1]);const dt=s=>s.replace(/-0?/g,'.');
+ $('basis').textContent=`국토교통부 아파트 매매 실거래가 · ${dt(n.from)}~${dt(n.asof)} 계약 ${N(n.stats.used)}건 · 갱신 ${dt(n.built.slice(0,10))}${n.auto?' '+n.built.slice(11,16):''}`;
+ $('ctl').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b){S[b.dataset.k]=+b.dataset.v;sync()}});
+ $('back').onclick=()=>{S.cx=null;if(S.dong)S.dong=null;else if(S.gu&&S.sido!='36')S.gu=null;else S.sido=S.gu=null;sync()};
+ svg.addEventListener('pointermove',e=>{if(e.pointerType=='touch')return;const p=e.target.closest('path[data-k]');if(!p){tip();hot(S.dong);return}hot(p.dataset.k);tip(areaTip(p.dataset.k),e)});
+ svg.addEventListener('pointerleave',()=>{tip();hot(S.dong)});
+ svg.addEventListener('click',e=>{const p=e.target.closest('path[data-k]');if(p)pick(p.dataset.k)});
+ $('leg').addEventListener('pointerover',e=>{const b=e.target.closest('button');if(b)svg.querySelectorAll('path[data-l]').forEach(p=>p.classList.toggle('dim',p.dataset.l!=b.dataset.l))});
+ $('leg').addEventListener('pointerleave',()=>svg.querySelectorAll('.dim').forEach(p=>p.classList.remove('dim')));
+ $('list').addEventListener('pointermove',e=>{if(e.pointerType=='touch')return;const t=e.target.closest('[data-c]'),r=e.target.closest('[data-k]');if(t)tip(cxTip(cur[t.dataset.c]),e);else if(r){hot(r.dataset.k);tip(areaTip(r.dataset.k),e)}else tip()});
+ $('list').addEventListener('pointerleave',()=>{tip();hot(S.dong)});
+ $('list').addEventListener('click',e=>{const t=e.target.closest('[data-c]'),r=e.target.closest('[data-k]');if(r)pick(r.dataset.k);else if(t){const b=t.getBoundingClientRect();tip(cxTip(cur[t.dataset.c]),{clientX:b.left,clientY:b.bottom-10})}});
+ let H=[],X=null;const q=$('q'),sq=s=>s.replace(/\s/g,'').toLowerCase();
+ const load=()=>X?Promise.resolve():get('data/search.json').then(x=>{x.units.forEach(u=>GN[u[0]]=GN[u[0]]||u[1]);X={a:[...GE.sido,...GE.sgg].map(d=>[nm(d[0]),d[0]]).concat(x.units.map(u=>[`${GN[u[0].slice(0,2)]} ${nm(u[0])}`,u[0]])).map(a=>[...a,sq(a[0]),sq(a[0]).replace(/\d+동$/,'동')]),c:x.cx.map(c=>[c[0],c[1],c[2],sq(c[0])])}});
+ q.addEventListener('focus',()=>load().catch(()=>0));
+ q.addEventListener('input',async()=>{const s=sq(q.value);if(!s){H=[];$('hits').innerHTML='';return}try{await load()}catch{$('hits').innerHTML='<button disabled>검색 자료를 불러오지 못했습니다</button>';return}if(sq(q.value)!=s)return;
+  const w=q.value.trim().toLowerCase().split(/\s+/);
+  const ar=X.a.filter(a=>w.every(t=>a[2].includes(t)||a[3].includes(t))).sort((x,y)=>(y[2].endsWith(s)||y[3].endsWith(s))-(x[2].endsWith(s)||x[3].endsWith(s))||x[1].length-y[1].length).slice(0,12).map(a=>[a[0],a[1]]);
+  const cx=[];for(const c of X.c){const t=c[3]+sq(c[2])+sq(nm(c[1].slice(0,5)));if(c[3].includes(s)||w.length>1&&w.every(v=>t.includes(v))){cx.push([`${c[0]} · ${nm(c[1].slice(0,5))} ${c[2]}`,c[1],c]);}}cx.sort((a,b)=>(b[2][3]==s)-(a[2][3]==s));cx.length=Math.min(cx.length,25);if(cx.length&&cx[0][2][3]==s&&!ar.some(a=>sq(a[0]).endsWith(s))){H=cx.concat(ar)}else 
+  H=ar.concat(cx);$('hits').innerHTML=H.map((h,i)=>`<button data-i="${i}">${esc(h[0])}</button>`).join('')||'<button disabled>일치하는 지역이나 거래 단지가 없습니다</button>'});
+ q.addEventListener('keydown',e=>{if(e.key=='Enter'&&H[0])$('hits').firstChild.click();if(e.key=='Escape')$('hits').innerHTML=''});
+ $('hits').addEventListener('click',async e=>{const h=H[e.target.dataset.i];if(!h)return;$('hits').innerHTML='';q.value='';H=[];
+  if(!h[2]){pick(h[1]);return}if(h[1].endsWith('?')){pick(h[1].slice(0,5));return}
+  await pick(h[1]);const D=SD[S.sido],o=D&&D.cx.find(o=>o[0]==h[1]&&o[1]==h[2][0]&&o[4].startsWith(h[2][2]));if(!o)return;
+  if(S.age&&o[2]<NA.newYear)S.age=0;if(!o[5+S.size*2+S.per]){if(o[5+S.size*2])S.per=0;else{S.size=2;if(!o[9+S.per])S.per=0}}S.cx=o;sync2()});
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('.find'))$('hits').innerHTML='';if(e.pointerType=='touch'&&!e.target.closest('#list'))tip()});
+ let w=0;const ro=new ResizeObserver(()=>{const v=svg.clientWidth+'/'+svg.clientHeight;if(v!=w){w=v;draw()}});sync();w=svg.clientWidth+'/'+svg.clientHeight;ro.observe(svg);
+ if(n.auto&&!window.__D){$('fresh').onclick=()=>location.reload();setInterval(()=>fetch('data/version.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(v=>{if(v.built!=n.built)$('fresh').hidden=false}).catch(()=>0),6e5)}
+}).catch(e=>{console.error(e);svg.innerHTML='<text x="400" y="340" font-size="16" text-anchor="middle">지도 자료를 불러오지 못했습니다. 새로고침해 주십시오.</text>'});
+}
+</script>
+</body></html>
