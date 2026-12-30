@@ -79,7 +79,7 @@ aside h2{font-size:22px;margin:0;line-height:1.25}
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),N=n=>Math.round(n).toLocaleString('ko-KR');
 // 등급 하한(만원/3.3㎡, 공급 환산): 전국·모든 단계 공통
-const CUT=[8500,7000,5500,4500,3500,2800,2200,1600,1100,0],COL=['#5c000f','#850716','#ab1a20','#cb3330','#e0524a','#ea7567','#f29787','#f7b6a7','#fbd3c8','#fdece6'],RATIO=.75,DARK=5;
+const CUT=[9000,8000,7000,6000,5000,4000,3000,2000,1000,0],COL=['#5c000f','#850716','#ab1a20','#cb3330','#e0524a','#ea7567','#f29787','#f7b6a7','#fbd3c8','#fdece6'],RATIO=.75,DARK=5;
 const mem={},get=f=>mem[f]||(mem[f]=window.__D?Promise.resolve(window.__D[f]):fetch(f).then(r=>{if(!r.ok)throw Error(f);return r.json()}).catch(e=>{delete mem[f];throw e}));
 const S={size:0,per:0,age:0,rel:0,n:1,s:0,sido:null,gu:null,dong:null,cx:null},svg=$('svg');
 let basis,NA,GE,SD={},A={},GN={},LV={},cur=[],curA=null;
@@ -106,7 +106,7 @@ function levels(){ // 화면 내 상대 색: 보이는 지역(또는 단지)을 
  LV={};const ks=shown().map(d=>d[0]).filter(k=>A[k]&&A[k].n>=3).sort((x,y)=>A[y].pp-A[x].pp);ks.forEach((k,i)=>LV[k]=ks.length<2?0:Math.round(i/(ks.length-1)*9))}
 const L=k=>S.rel&&LV[k]!=null?LV[k]:A[k].l;
 const fill=k=>{const a=A[k];return !a?'#d9d5d4':a.n<3?`url(#h${a.l})`:COL[L(k)]};
-const badge=a=>a?`<span class="lv" style="background:${COL[a.l]};color:${fg(a.l)}">Lv.${a.l+1}</span>`:'';
+const badge=a=>a?`<span class="lv" style="background:${COL[a.l]};color:${fg(a.l)}">Lv.${10-a.l}</span>`:'';
 const nm=k=>k.length==2?GN[k]:k.length==5?k=='36110'?'세종시':`${GN[k.slice(0,2)]} ${GN[k]}`:`${GN[k.slice(0,5)]} ${GN[k]}`;
 let view=[0,0,800,700],base=view,vkey='',bbs={},raf=0,moved=0;const MAXZ=40;
 const zoomed=()=>base[2]/view[2];
@@ -161,7 +161,7 @@ function panel(){
  else{$('ttl').textContent=S.n?`전국 시군구 순위 (${ok.length}개)`:'시도 순위';$('sum').textContent=ok.length>1?`1위 ${nm(ok[0])}는 최하위 ${nm(ok[ok.length-1])}의 ${(A[ok[0]].pp/A[ok[ok.length-1]].pp).toFixed(1)}배입니다`:''}
  let i=0;B.innerHTML=ks.map(k=>`<button class="row" data-k="${k}"><b>${A[k].n>=3?++i:'–'}</b><span>${esc(S.gu||!S.sido&&!S.n?GN[k]:!S.sido||S.s?nm(k):GN[k])}<div class="bar" style="width:${A[k].pp/mx*100}%;background:${COL[L(k)]}"></div></span><b>${N(A[k].pp)}</b></button>`).join('');B.scrollTop=0;
 }
-function leg(){$('leg').innerHTML=COL.map((c,i)=>`<button data-l="${i}" style="background:${c};color:${fg(i)}">${S.rel?`<b>${i?i==9?'하위':i+1:'상위'}</b>`:`<b>Lv.${i+1}</b>${i==9?'~'+N(CUT[8]):N(CUT[i])+'~'}`}</button>`).join('');
+function leg(){$('leg').innerHTML=COL.map((c,i)=>`<button data-l="${i}" style="background:${c};color:${fg(i)}">${S.rel?`<b>${i?i==9?'하위':i+1:'상위'}</b>`:`<b>Lv.${10-i}</b>${i?'~'+N(CUT[i-1]):N(CUT[0])+'~'}`}</button>`).reverse().join('');
  $('unit').textContent=(S.rel?'화면에 보이는 지역끼리 순위를 10등분한 색입니다. 지방의 지역 내 위계를 볼 때 적합합니다.':'단위: 공급 환산 평당가(만원/3.3㎡). 전국 어느 화면에서든 같은 색은 같은 가격대입니다.')+' 지도 위에서 휠을 굴리면 확대·축소되고, 확대한 뒤 끌면 이동합니다. 등급에 커서를 대면 해당 지역만 남습니다. 빗금은 거래 3건 미만(순위 제외), 회색은 거래 없음입니다.'}
 async function sync(all=1){
  if(S.sido&&!SD[S.sido]){const s=S.sido;$('sum').textContent='지역 자료를 불러오는 중입니다';try{const[g,c]=await Promise.all([get(`geo/${s}.json`),get(`data/${s}.json`)]);SD[s]={...g,cx:c};g.sgg.concat(g.dong).forEach(d=>GN[d[0]]=d[1])}catch{$('sum').textContent='지역 자료를 불러오지 못했습니다. 다시 눌러 주십시오.';S.sido=S.gu=S.dong=null;return sync2()}
