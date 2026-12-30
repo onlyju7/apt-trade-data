@@ -82,7 +82,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#
 const CUT=[8500,7000,5500,4500,3500,2800,2200,1600,1100,0],COL=['#5c000f','#850716','#ab1a20','#cb3330','#e0524a','#ea7567','#f29787','#f7b6a7','#fbd3c8','#fdece6'],RATIO=.75,DARK=5;
 const mem={},get=f=>mem[f]||(mem[f]=window.__D?Promise.resolve(window.__D[f]):fetch(f).then(r=>{if(!r.ok)throw Error(f);return r.json()}).catch(e=>{delete mem[f];throw e}));
 const S={size:0,per:0,age:0,rel:0,n:1,s:0,sido:null,gu:null,dong:null,cx:null},svg=$('svg');
-let NA,GE,SD={},A={},GN={},LV={},cur=[],curA=null;
+let basis,NA,GE,SD={},A={},GN={},LV={},cur=[],curA=null;
 const lv=p=>CUT.findIndex(c=>p>=c),fg=i=>i<DARK?'#fff':'#1d1416',eok=v=>(v/1e4).toFixed(v<1e5?2:1)+'억',P=(p,s)=>p/s*3.3058*RATIO;
 const mk=(n,p,s)=>{const pp=P(p,s);return{n,avg:p/n,pp,l:lv(pp)}};
 function ctl(){
@@ -168,11 +168,11 @@ async function sync(all=1){
   if(S.sido!=s)return}
  sync2();
 }
-function sync2(){ctl();$('back').hidden=!S.sido;$('back').textContent='← '+(S.dong?GN[S.gu]:S.gu&&S.gu.slice(0,2)!='36'?GN[S.sido]:'전국');tip();calc();leg();draw();panel()}
+function sync2(){ctl();basis();$('back').hidden=!S.sido;$('back').textContent='← '+(S.dong?GN[S.gu]:S.gu&&S.gu.slice(0,2)!='36'?GN[S.sido]:'전국');tip();calc();leg();draw();panel()}
 function pick(k){S.cx=null;S.dong=S.gu=null;S.sido=k.slice(0,2);if(k.length>=5)S.gu=k.slice(0,5);if(k.length>5)S.dong=k;if(S.sido=='36')S.gu='36110';return sync()}
 Promise.all([get('data/nation.json'),get('geo/nation.json')]).then(([n,g])=>{
  NA=n;GE=g;g.sido.concat(g.sgg).forEach(d=>GN[d[0]]=d[1]);const dt=s=>s.replace(/-0?/g,'.');
- $('basis').textContent=`국토교통부 아파트 매매 실거래가 · ${dt(n.from)}~${dt(n.asof)} 계약 ${N(n.stats.used)}건 · 갱신 ${dt(n.built.slice(0,10))}${n.auto?' '+n.built.slice(11,16):''}`;
+ basis=()=>$('basis').textContent=`국토교통부 아파트 매매 실거래가 · ${dt(S.per?n.from6:n.from)}~${dt(n.asof)} 계약 ${N(Object.values(n.sido).reduce((t,v)=>t+v[8+S.per*2][0],0))}건 · 갱신 ${dt(n.built.slice(0,10))}${n.auto?' '+n.built.slice(11,16):''}`;
  $('ctl').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b){S[b.dataset.k]=+b.dataset.v;sync()}});
  $('back').onclick=()=>{S.cx=null;if(S.dong)S.dong=null;else if(S.gu&&S.sido!='36')S.gu=null;else S.sido=S.gu=null;sync()};
  svg.addEventListener('pointermove',e=>{if(e.pointerType=='touch'||ptr.size)return;const p=e.target.closest('path[data-k]');if(!p){tip();hot(S.dong);return}hot(p.dataset.k);tip(areaTip(p.dataset.k),e)});
