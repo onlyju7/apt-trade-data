@@ -16,6 +16,7 @@ TRIES = 3
 BUDGET = 65 * 60      # 새 요청을 시작하는 시간 한도(초). 작업 제한 90분 안에 저장·배포까지 끝내기 위함
 MAX_FAIL = 25         # 연속 실패가 이만큼이면 접속 장애로 보고 이번 실행을 마칩니다
 BRANCH = 'trade-cache'
+MISS_OK = 10          # 전국 3,328개(지역×월) 중 이만큼까지 비어도 지도를 갱신합니다. 단 최근 2개월은 모두 있어야 합니다
 FIELDS = ('umd', 'jibun', 'name', 'year', 'area', 'floor', 'price', 'date', 'direct', 'cancelled', 'lease')
 
 
@@ -122,7 +123,7 @@ def check(key, ym):
 
 def collect(key, cache, todo, start):
     """할 일을 순서대로 받습니다. 일부가 실패해도 나머지는 계속합니다. (받은 수, 실패 수, 중단 사유)를 돌려줍니다."""
-    lock, it, st = threading.Lock(), iter(todo), dict(ok=0, bad=0, run=0, why='', last='')
+    lock, it, st = threading.Lock(), iter(todo), dict(ok=0, bad=0, run=0, why='', last='', failed=[])
 
     def work():
         while True:
@@ -138,7 +139,7 @@ def collect(key, cache, todo, start):
                 return
             except Exception as e:
                 with lock:
-                    st['bad'] += 1; st['run'] += 1; st['last'] = str(e)
+                    st['bad'] += 1; st['run'] += 1; st['failed'].append(k); st['last'] = str(e)
                     if st['run'] >= MAX_FAIL: st['why'] = f'연속 접속 실패: {e}'
                 continue
             with lock:
@@ -161,13 +162,18 @@ def main():
     keep = set(months(now.year, now.month, 14))
     cache = {k: v for k, v in cache.items() if k.split('|')[1] in keep}
     every = [f'{c}|{ym}' for ym in yms for c in codes]
-    # 순서: 한 번도 못 받은 것 → 최근 2개월 → 나머지를 받은 지 오래된 순. 3시간 안에 받은 것은 건너뜀
+    # 순서: 한 번도 못 받은 것 → 최근 2개월 → 나머지를 받은 지 오래된 순. 최근 2개월은 3시간, 그 이전은 20시간 안에 받았으면 건너뜀
     todo = [k for k in every if k not in cache]
-    old = [k for k in every if k in cache and start - cache[k][0] > 3 * 3600]
+    old = [k for k in every if k in cache and start - cache[k][0] > (3 if k.split('|')[1] in yms[:2] else 20) * 3600]
     todo += sorted(old, key=lambda k: (k.split('|')[1] not in yms[:2], cache[k][0]))
     try:
         check(key, yms[1])
         st = collect(key, cache, todo, start)
+        for wait in (20, 60):   # 연결이 끊겨 실패한 것만 같은 실행 안에서 다시 받습니다
+            if not st['failed'] or st['why']: break
+            time.sleep(wait)
+            ok, st = st['ok'], collect(key, cache, st['failed'], start)
+            st['ok'] += ok
         if st['ok']: save(cache)
         print('이번 실행', st, flush=True)
         if st['why'] and st['why'] != '시간 한도': note('error', '시세 수집 중단', st['why'])
@@ -176,13 +182,14 @@ def main():
     p = now.replace(day=1) - datetime.timedelta(1)
     for back, ms in enumerate((yms, months(p.year, p.month))):
         need = [f'{c}|{ym}' for ym in ms for c in codes]
-        if any(k not in cache for k in need): continue
+        gone = [k for k in need if k not in cache]
+        if len(gone) > MISS_OK or any(k.split('|')[1] in ms[:2] for k in gone): continue
         got = datetime.datetime.fromtimestamp(min(cache[k][0] for k in need if k.split('|')[1] in ms[:2]), KST)   # 최근 2개월을 모두 받은 시각
-        rows = [dict(zip(FIELDS, r), sgg=k[:5]) for k in need for r in cache[k][1]]
+        rows = [dict(zip(FIELDS, r), sgg=k[:5]) for k in need if k in cache for r in cache[k][1]]
         if len(rows) < 200000: raise RuntimeError(f'수집 {len(rows)}건으로 비정상적으로 적어 갱신을 중단합니다')
         asof = min(got.date(), p.date()) if back else got.date()
         build(rows, asof, got.isoformat(timespec='minutes'), True)
-        note('notice', '시세 갱신 완료', f'{asof} 기준, 신고 {len(rows):,}건')
+        note('notice', '시세 갱신 완료', f'{asof} 기준, 신고 {len(rows):,}건' + (f", 아직 못 받은 지역·월 {len(gone)}개: {' '.join(gone)}" if gone else ''))
         return
     n = sum(k in cache for k in every)
     note('warning', '시세 수집 진행 중', f'전체 {len(every):,}개 중 {n:,}개({n * 100 // len(every)}%)를 받았습니다. 다음 실행에서 이어받으며, 그때까지 기존 시세를 표시합니다')
